@@ -41,6 +41,8 @@ Minimal TUI badge for OpenCode that shows your current Git context in the sideba
 
 ## Install
 
+Requires OpenCode `>= 2.4.0`.
+
 ```sh
 opencode plugin add github:fsgreco/opencode-git-status
 ```
