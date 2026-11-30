@@ -61,32 +61,14 @@ function triggerCustomCommand(ctx: PluginContext, cmd: GitStatusConfig["customCo
   })
 }
 
-function getDiffLineColor(line: string, theme: PluginContext["theme"]): string {
+function getDiffLineColor(line: string, theme: PluginContext["theme"]) {
   if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ")) {
     return theme.text.muted
   }
-  if (line.startsWith("@@")) {
-    return (
-      (theme.text as unknown as { feedback?: { warning?: { base?: string } } })?.feedback?.warning?.base ??
-      "#eab308"
-    )
-  }
-  if (line.startsWith("+")) {
-    return (
-      (theme.text as unknown as { feedback?: { success?: { base?: string } } })?.feedback?.success?.base ??
-      (theme as unknown as { success?: string })?.success ??
-      "#22c55e"
-    )
-  }
-  if (line.startsWith("-")) {
-    return (
-      (theme.text as unknown as { feedback?: { error?: { base?: string }; danger?: { base?: string } } })?.feedback?.error?.base ??
-      (theme.text as unknown as { feedback?: { danger?: { base?: string } } })?.feedback?.danger?.base ??
-      (theme as unknown as { error?: string })?.error ??
-      "#ef4444"
-    )
-  }
-  return theme.text.base
+  if (line.startsWith("@@")) return theme.diff.text.hunkHeader
+  if (line.startsWith("+")) return theme.diff.text.added
+  if (line.startsWith("-")) return theme.diff.text.removed
+  return theme.diff.text.context
 }
 
 function FileDiffModal(props: { dir: string; file: ChangedFile }) {

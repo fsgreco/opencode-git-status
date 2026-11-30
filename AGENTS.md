@@ -1,4 +1,5 @@
 # AGENTS.md
+<!-- markdownlint-disable MD033 MD032 MD022 MD012 -->
 
 ## Scope
 This repo is a single TUI plugin, no server logic.

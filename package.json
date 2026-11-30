@@ -8,10 +8,22 @@
     "./tui": "./plugin/tui.tsx"
   },
   "files": ["plugin", "opencode.json", "README.md"],
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
   "peerDependencies": {
     "@opencode/plugin": "latest",
     "@opentui/core": ">=0.6.6",
     "@opentui/solid": ">=0.6.6",
     "solid-js": ">=1.9.0"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "^2.4.3",
+    "@opencode/theme": "^2.4.3",
+    "@opentui/core": "^0.9.10",
+    "@opentui/solid": "^0.9.10",
+    "@types/node": "^24.0.0",
+    "solid-js": "^1.9.20",
+    "typescript": "^5.9.3"
   }
 }

@@ -17,29 +17,22 @@ import {
 
 type PluginTheme = ReturnType<typeof usePlugin>["theme"]
 
-function getStatusColor(state: GitState, theme: PluginTheme): string {
-  if (state === "clean") {
-    return (
-      (theme.text as unknown as { feedback?: { success?: { base?: string } } })?.feedback?.success?.base ??
-      (theme as unknown as { success?: string })?.success ??
-      "#22c55e"
-    )
+function getStatusColor(state: GitState, theme: PluginTheme) {
+  const COLORS = {
+    clean: theme.text.feedback.success.base,
+    staged: theme.text.feedback.warning.base,
+    unstaged: "#eab308",
+    untracked: theme.text.muted,
+    unknown: theme.text.muted,
   }
-  if (state === "staged") {
-    return (
-      (theme.text as unknown as { feedback?: { warning?: { base?: string } } })?.feedback?.warning?.base ??
-      "#f97316"
-    )
-  }
-  if (state === "unstaged") return "#eab308"
-  return theme.text.muted
+  return COLORS[state]
 }
 
-function slotPlacement(pos: GitStatusConfig["tuiPosition"]) {
-  if (pos === "top") return { prepend: "sidebar.content" as const }
-  if (pos === "middle") return { append: "sidebar.content" as const }
-  return { prepend: "sidebar.footer" as const }
-}
+const SLOT_PLACEMENT = {
+  top: { prepend: "sidebar.content" },
+  middle: { append: "sidebar.content" },
+  bottom: { prepend: "sidebar.footer" },
+} as const
 
 function disposeSlot(slot: unknown): void {
   if (typeof slot === "function") (slot as () => void)()
@@ -48,7 +41,6 @@ function disposeSlot(slot: unknown): void {
   }
 }
 
-const POSITIONS: GitStatusConfig["tuiPosition"][] = ["top", "middle", "bottom"]
 const REFRESH_DEBOUNCE_MS = 750
 const REFRESH_EVENTS = [
   "filesystem.changed",
@@ -201,9 +193,9 @@ export default Plugin.define({
       refreshNow()
     }
 
-    const slots = POSITIONS.map((pos) =>
+    const slots = (Object.keys(SLOT_PLACEMENT) as GitStatusConfig["tuiPosition"][]).map((pos) =>
       ctx.ui.slot({
-        ...slotPlacement(pos),
+        ...SLOT_PLACEMENT[pos],
         render: () => (
           <Show when={config().tuiPosition === pos}>
             <GitBadge showStats={config().stats} refreshTick={refreshTick()} onOpen={() => void openStatus()} />
@@ -211,10 +203,6 @@ export default Plugin.define({
         ),
       }),
     )
-
-    const updateConfig = (next: GitStatusConfig) => {
-      setConfig(next)
-    }
 
     ctx.keymap.layer(() => ({
       mode: "global",
@@ -241,7 +229,7 @@ export default Plugin.define({
           title: "Git status: settings",
           group: "Git status",
           palette: true,
-          run: () => void openSettingsDialog(ctx, config, updateConfig),
+          run: () => void openSettingsDialog(ctx, config, setConfig),
         },
       ],
     }))
