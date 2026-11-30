@@ -21,10 +21,10 @@ function formatCustomCommand(cmd: GitStatusConfig["customCommand"]): string {
   return raw.length > 48 ? `${raw.slice(0, 45)}...` : raw
 }
 
-function getEnterLabel(enterAction: GitStatusConfig["enterAction"]): string {
-  if (enterAction === "diff") return "enter: view diff"
-  if (enterAction === "command") return "enter: run command"
-  return "enter: copy path"
+const ENTER_LABELS: Record<GitStatusConfig["enterAction"], string> = {
+  copy: "enter: copy path",
+  diff: "enter: view diff",
+  command: "enter: run command",
 }
 
 async function copyFilePath(ctx: PluginContext, filePath: string): Promise<void> {
@@ -226,7 +226,7 @@ export async function openGitStatusDialog(
     },
   })
 
-  const enterLabel = getEnterLabel(enterAction)
+  const enterLabel = ENTER_LABELS[enterAction]
   const title = branch ? `Git status (${branch}) [${enterLabel}]` : `Git status [${enterLabel}]`
 
   const selected = await ctx.ui.dialog.select({
@@ -239,25 +239,96 @@ export async function openGitStatusDialog(
   const file = byKey.get(selected)
   if (!file) return
 
-  if (enterAction === "diff") {
-    openFileDiffDialog(ctx, dir, file)
-  } else if (enterAction === "command") {
-    triggerCustomCommand(ctx, customCommand, dir, file)
-  } else {
-    await copyFilePath(ctx, file.path)
+  const enterHandlers: Record<GitStatusConfig["enterAction"], () => void | Promise<void>> = {
+    copy: () => copyFilePath(ctx, file.path),
+    diff: () => openFileDiffDialog(ctx, dir, file),
+    command: () => triggerCustomCommand(ctx, customCommand, dir, file),
   }
+  await enterHandlers[enterAction]()
 }
+
+type SettingResult = { updates: Partial<GitStatusConfig>; summary: string } | null
 
 export async function openSettingsDialog(
   ctx: PluginContext,
   getCurrent: () => GitStatusConfig,
   onUpdate: (next: GitStatusConfig) => void,
 ): Promise<void> {
-  let focused: string | undefined
+  const settingHandlers: Record<keyof GitStatusConfig, (current: GitStatusConfig) => Promise<SettingResult>> = {
+    tuiPosition: async (current) => {
+      const picked = await ctx.ui.dialog.select({
+        title: "Git status position",
+        current: current.tuiPosition,
+        options: [
+          { title: "Top", value: "top", description: "Prepend to sidebar.content" },
+          { title: "Middle", value: "middle", description: "Append to sidebar.content" },
+          { title: "Bottom", value: "bottom", description: "Prepend to sidebar.footer" },
+        ],
+      })
+      if (!picked) return null
+      return {
+        updates: { tuiPosition: picked as GitStatusConfig["tuiPosition"] },
+        summary: `Position set to ${picked}`,
+      }
+    },
+    stats: async (current) => {
+      const nextStats = !current.stats
+      return {
+        updates: { stats: nextStats },
+        summary: `Diff stats ${nextStats ? "enabled" : "disabled"}`,
+      }
+    },
+    enterAction: async (current) => {
+      const picked = await ctx.ui.dialog.select({
+        title: "Git status enter action",
+        current: current.enterAction,
+        options: [
+          { title: "Copy path", value: "copy", description: "Copy selected file path to clipboard" },
+          { title: "View diff", value: "diff", description: "Open read-only single-file diff modal" },
+          {
+            title: "Run command",
+            value: "command",
+            description: current.customCommand
+              ? `Run: ${formatCustomCommand(current.customCommand)}`
+              : "Run customCommand (not set yet)",
+          },
+        ],
+      })
+      if (!picked) return null
+      return {
+        updates: { enterAction: picked as GitStatusConfig["enterAction"] },
+        summary: `Enter action set to ${picked}`,
+      }
+    },
+    customCommand: async (current) => {
+      const entered = await ctx.ui.dialog.prompt({
+        title: "Custom command ({file} {abs} {dir} {staged})",
+        placeholder: current.customCommand
+          ? formatCustomCommand(current.customCommand)
+          : 'e.g. code {abs} or tmux display-popup -E "git diff {staged} -- {file} | delta"',
+      })
+      if (entered === undefined) return null
+      const trimmed = entered.trim()
+      if (trimmed) {
+        const shouldSwitchEnter = !current.customCommand && current.enterAction !== "command"
+        return {
+          updates: shouldSwitchEnter ? { customCommand: trimmed, enterAction: "command" } : { customCommand: trimmed },
+          summary: shouldSwitchEnter ? "Custom command saved (enter: command)" : "Custom command saved",
+        }
+      }
+      const shouldFallbackEnter = current.enterAction === "command"
+      return {
+        updates: shouldFallbackEnter ? { customCommand: null, enterAction: "copy" } : { customCommand: null },
+        summary: shouldFallbackEnter ? "Custom command cleared (enter: copy)" : "Custom command cleared",
+      }
+    },
+  }
+
+  let focused: keyof GitStatusConfig | undefined
 
   while (true) {
     const current = getCurrent()
-    const choice = await ctx.ui.dialog.select({
+    const choice = await ctx.ui.dialog.select<keyof GitStatusConfig>({
       title: "Git status settings",
       current: focused,
       options: [
@@ -287,78 +358,17 @@ export async function openSettingsDialog(
     if (!choice) return
     focused = choice
 
-    let updates: Partial<GitStatusConfig> | null = null
-    let summary = ""
+    const result = await settingHandlers[choice](current)
+    if (!result) continue
 
-    if (choice === "tuiPosition") {
-      const picked = await ctx.ui.dialog.select({
-        title: "Git status position",
-        current: current.tuiPosition,
-        options: [
-          { title: "Top", value: "top", description: "Prepend to sidebar.content" },
-          { title: "Middle", value: "middle", description: "Append to sidebar.content" },
-          { title: "Bottom", value: "bottom", description: "Prepend to sidebar.footer" },
-        ],
-      })
-      if (!picked) continue
-      updates = { tuiPosition: picked as GitStatusConfig["tuiPosition"] }
-      summary = `Position set to ${picked}`
-    } else if (choice === "stats") {
-      const nextStats = !current.stats
-      updates = { stats: nextStats }
-      summary = `Diff stats ${nextStats ? "enabled" : "disabled"}`
-    } else if (choice === "enterAction") {
-      const picked = await ctx.ui.dialog.select({
-        title: "Git status enter action",
-        current: current.enterAction,
-        options: [
-          { title: "Copy path", value: "copy", description: "Copy selected file path to clipboard" },
-          { title: "View diff", value: "diff", description: "Open read-only single-file diff modal" },
-          {
-            title: "Run command",
-            value: "command",
-            description: current.customCommand
-              ? `Run: ${formatCustomCommand(current.customCommand)}`
-              : "Run customCommand (not set yet)",
-          },
-        ],
-      })
-      if (!picked) continue
-      updates = { enterAction: picked as GitStatusConfig["enterAction"] }
-      summary = `Enter action set to ${picked}`
-    } else if (choice === "customCommand") {
-      const entered = await ctx.ui.dialog.prompt({
-        title: "Custom command ({file} {abs} {dir} {staged})",
-        placeholder: current.customCommand
-          ? formatCustomCommand(current.customCommand)
-          : 'e.g. code {abs} or tmux display-popup -E "git diff {staged} -- {file} | delta"',
-      })
-      if (entered === undefined) continue
-      const trimmed = entered.trim()
-      if (trimmed) {
-        const shouldSwitchEnter = !current.customCommand && current.enterAction !== "command"
-        updates = shouldSwitchEnter
-          ? { customCommand: trimmed, enterAction: "command" }
-          : { customCommand: trimmed }
-        summary = shouldSwitchEnter ? "Custom command saved (enter: command)" : "Custom command saved"
-      } else {
-        const shouldFallbackEnter = current.enterAction === "command"
-        updates = shouldFallbackEnter
-          ? { customCommand: null, enterAction: "copy" }
-          : { customCommand: null }
-        summary = shouldFallbackEnter ? "Custom command cleared (enter: copy)" : "Custom command cleared"
-      }
-    }
-
-    if (!updates) continue
-    const next: GitStatusConfig = { ...current, ...updates }
+    const next: GitStatusConfig = { ...current, ...result.updates }
     try {
-      writeConfigFile(updates)
+      writeConfigFile(result.updates)
     } catch {
       ctx.ui.toast.show({ message: "Failed to save git-status.json", variant: "error", duration: 3000 })
       continue
     }
     onUpdate(next)
-    ctx.ui.toast.show({ message: `Git status: ${summary}`, variant: "success", duration: 2000 })
+    ctx.ui.toast.show({ message: `Git status: ${result.summary}`, variant: "success", duration: 2000 })
   }
 }

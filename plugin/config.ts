@@ -2,10 +2,13 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+const POSITIONS = ["top", "middle", "bottom"] as const
+const ENTER_ACTIONS = ["copy", "diff", "command"] as const
+
 export interface GitStatusConfig {
-	tuiPosition: "top" | "middle" | "bottom"
+	tuiPosition: (typeof POSITIONS)[number]
 	stats: boolean
-	enterAction: "copy" | "diff" | "command"
+	enterAction: (typeof ENTER_ACTIONS)[number]
 	customCommand: string | string[] | null
 }
 
@@ -18,24 +21,26 @@ export const DEFAULT_CONFIG: Readonly<GitStatusConfig> = {
 
 export const DEFAULT_CONFIG_PATH = path.join(os.homedir(), ".config", "opencode", "git-status.json")
 
-function parseEnvBool(value: string | undefined): boolean | undefined {
+const ENV_BOOL: Record<string, boolean> = {
+	true: true,
+	"1": true,
+	false: false,
+	"0": false,
+}
+
+function parseEnvBool(value?: string): boolean | undefined {
 	if (value === undefined) return undefined
-	const normalized = value.trim().toLowerCase()
-	if (normalized === "true" || normalized === "1") return true
-	if (normalized === "false" || normalized === "0") return false
-	return undefined
+	const key = value.trim().toLowerCase()
+	return Object.hasOwn(ENV_BOOL, key) ? ENV_BOOL[key] : undefined
 }
 
-function parseEnterAction(value: unknown): GitStatusConfig["enterAction"] | undefined {
-	if (value === "copy" || value === "diff" || value === "command") return value
-	return undefined
+function parseEnterAction(value?: string) {
+	return ENTER_ACTIONS.find((a) => a === value)
 }
 
-function parsePosition(value: unknown): GitStatusConfig["tuiPosition"] | undefined {
-	if (typeof value !== "string") return undefined
+function parsePosition(value?: string) {
 	const pos = value === "queue" ? "middle" : value
-	if (pos === "top" || pos === "middle" || pos === "bottom") return pos
-	return undefined
+	return POSITIONS.find((p) => p === pos)
 }
 
 function parseCustomCommand(value: unknown): GitStatusConfig["customCommand"] | undefined {
@@ -59,7 +64,7 @@ function readConfigFile(filePath: string): Partial<GitStatusConfig> {
 	if (!fs.existsSync(filePath)) return {}
 	try {
 		const raw = fs.readFileSync(filePath, "utf8")
-		const parsed = JSON.parse(raw) as Record<string, unknown>
+		const parsed = JSON.parse(raw)
 		const result: Partial<GitStatusConfig> = {}
 		const pos = parsePosition(parsed.tuiPosition)
 		if (pos) result.tuiPosition = pos
