@@ -1,6 +1,6 @@
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
-import { type GitStatusConfig, resolveConfig } from "./config.ts"
+import { type GitStatusConfig, POSITIONS, resolveConfig } from "./config.ts"
 import { openGitStatusDialog, openSettingsDialog } from "./dialogs.tsx"
 import { DiffStats } from "./diff-stats.tsx"
 import {
@@ -34,13 +34,6 @@ const SLOT_PLACEMENT = {
   bottom: { prepend: "sidebar.footer" },
 } as const
 
-function disposeSlot(slot: unknown): void {
-  if (typeof slot === "function") (slot as () => void)()
-  else if (slot && typeof (slot as { dispose?: unknown }).dispose === "function") {
-    ;(slot as { dispose: () => void }).dispose()
-  }
-}
-
 const REFRESH_DEBOUNCE_MS = 750
 const REFRESH_EVENTS = [
   "filesystem.changed",
@@ -55,7 +48,7 @@ function GitBadge(props: { showStats: boolean; refreshTick: number; onOpen: () =
 
   const repo = createMemo(() => {
     const location = ctx.location ?? ctx.data.location.default()
-    const vcs = ctx.data.location.vcs.info(location) as { branch?: { current?: string } } | undefined
+    const vcs = ctx.data.location.vcs.info(location)
     const branch = vcs?.branch?.current ?? null
     const dir = location?.directory ?? ""
     if (!dir || !branch) return null
@@ -156,9 +149,7 @@ function GitBadge(props: { showStats: boolean; refreshTick: number; onOpen: () =
 export default Plugin.define({
   id: "git-status.tui",
   setup(ctx) {
-    const [config, setConfig] = createSignal<GitStatusConfig>(
-      resolveConfig({ overrides: ctx.options as never }),
-    )
+    const [config, setConfig] = createSignal<GitStatusConfig>(resolveConfig({ overrides: ctx.options }))
     const [refreshTick, setRefreshTick] = createSignal(0)
 
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -178,11 +169,11 @@ export default Plugin.define({
       }, REFRESH_DEBOUNCE_MS)
     }
 
-    const unsubs = REFRESH_EVENTS.map((event) => ctx.data.on(event as never, scheduleRefresh))
+    const unsubs = REFRESH_EVENTS.map((event) => ctx.data.on(event, scheduleRefresh))
 
     const openStatus = async () => {
       const location = ctx.location ?? ctx.data.location.default()
-      const vcs = ctx.data.location.vcs.info(location) as { branch?: { current?: string } } | undefined
+      const vcs = ctx.data.location.vcs.info(location)
       const dir = location?.directory ?? ""
       const branch = vcs?.branch?.current ?? null
       if (!dir || !branch) {
@@ -193,7 +184,7 @@ export default Plugin.define({
       refreshNow()
     }
 
-    const slots = (Object.keys(SLOT_PLACEMENT) as GitStatusConfig["tuiPosition"][]).map((pos) =>
+    const slots = POSITIONS.map((pos) =>
       ctx.ui.slot({
         ...SLOT_PLACEMENT[pos],
         render: () => (
@@ -237,7 +228,7 @@ export default Plugin.define({
     return () => {
       if (refreshTimer) clearTimeout(refreshTimer)
       for (const unsub of unsubs) unsub()
-      for (const slot of slots) disposeSlot(slot)
+      for (const dispose of slots) dispose()
     }
   },
 })

@@ -2,7 +2,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-const POSITIONS = ["top", "middle", "bottom"] as const
+export const POSITIONS = ["top", "middle", "bottom"] as const
 const ENTER_ACTIONS = ["copy", "diff", "command"] as const
 
 export interface GitStatusConfig {
@@ -43,7 +43,7 @@ function parsePosition(value?: string) {
 	return POSITIONS.find((p) => p === pos)
 }
 
-function parseCustomCommand(value: unknown): GitStatusConfig["customCommand"] | undefined {
+function parseCustomCommand(value?: any): GitStatusConfig["customCommand"] | undefined {
 	if (value === null) return null
 	if (typeof value === "string") {
 		const trimmed = value.trim()
@@ -81,22 +81,22 @@ function readConfigFile(filePath: string): Partial<GitStatusConfig> {
 
 export function writeConfigFile(updates: Partial<GitStatusConfig>, options: { configPath?: string; env?: Record<string, string | undefined> } = {}): void {
 	const filePath = resolveConfigPath(options)
-	let existing: Record<string, unknown> = {}
+	let existing: Record<string, any> = {}
 	try {
 		if (fs.existsSync(filePath)) {
-			existing = JSON.parse(fs.readFileSync(filePath, "utf8")) as Record<string, unknown>
+			existing = JSON.parse(fs.readFileSync(filePath, "utf8"))
 		}
 	} catch {
 		existing = {}
 	}
-	const next: Record<string, unknown> = { ...existing, ...updates }
+	const next: Record<string, any> = { ...existing, ...updates }
 	if (updates.customCommand === null) delete next.customCommand
 	fs.mkdirSync(path.dirname(filePath), { recursive: true })
 	fs.writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, "utf8")
 }
 
 export function resolveConfig(
-	options: { configPath?: string; env?: Record<string, string | undefined>; overrides?: Partial<GitStatusConfig> } = {},
+	options: { configPath?: string; env?: Record<string, string | undefined>; overrides?: Record<string, any> } = {},
 ): GitStatusConfig {
 	const env = options.env ?? process.env
 	const configPath = resolveConfigPath(options)

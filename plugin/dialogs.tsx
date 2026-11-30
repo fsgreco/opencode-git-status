@@ -171,68 +171,62 @@ export async function openGitStatusDialog(
   })
 
   const { enterAction, customCommand } = config
-  const actions: Array<{
-    bind: string
-    title: string
-    side?: "left" | "right"
-    selection?: "none"
-    onTrigger: (value: string) => void
-  }> = []
-
-  if (enterAction !== "copy") {
-    actions.push({
-      bind: "ctrl+y",
-      title: "Copy path",
-      onTrigger: (value: string) => {
-        const file = byKey.get(value)
-        if (file) void copyFilePath(ctx, file.path)
-      },
-    })
-  }
-
-  if (enterAction !== "diff") {
-    actions.push({
-      bind: "ctrl+d",
-      title: "View diff",
-      onTrigger: (value: string) => {
-        const file = byKey.get(value)
-        if (!file) return
-        openFileDiffDialog(ctx, dir, file)
-      },
-    })
-  }
-
-  if (customCommand && enterAction !== "command") {
-    actions.push({
-      bind: "ctrl+e",
-      title: "Run command",
-      onTrigger: (value: string) => {
-        const file = byKey.get(value)
-        if (!file) return
-        ctx.ui.dialog.clear()
-        triggerCustomCommand(ctx, customCommand, dir, file)
-      },
-    })
-  }
-
-  actions.push({
-    bind: "ctrl+o",
-    title: "Open /diff",
-    side: "right",
-    selection: "none",
-    onTrigger: () => {
-      ctx.ui.dialog.clear()
-      ctx.keymap.dispatch("diff.open")
-    },
-  })
-
   const enterLabel = ENTER_LABELS[enterAction]
   const title = branch ? `Git status (${branch}) [${enterLabel}]` : `Git status [${enterLabel}]`
 
   const selected = await ctx.ui.dialog.select({
     title,
     options,
-    actions: actions as never,
+    actions: [
+      ...(enterAction !== "copy"
+        ? [
+            {
+              bind: "ctrl+y",
+              title: "Copy path",
+              onTrigger: (value: string) => {
+                const file = byKey.get(value)
+                if (file) void copyFilePath(ctx, file.path)
+              },
+            },
+          ]
+        : []),
+      ...(enterAction !== "diff"
+        ? [
+            {
+              bind: "ctrl+d",
+              title: "View diff",
+              onTrigger: (value: string) => {
+                const file = byKey.get(value)
+                if (file) openFileDiffDialog(ctx, dir, file)
+              },
+            },
+          ]
+        : []),
+      ...(customCommand && enterAction !== "command"
+        ? [
+            {
+              bind: "ctrl+e",
+              title: "Run command",
+              onTrigger: (value: string) => {
+                const file = byKey.get(value)
+                if (!file) return
+                ctx.ui.dialog.clear()
+                triggerCustomCommand(ctx, customCommand, dir, file)
+              },
+            },
+          ]
+        : []),
+      {
+        bind: "ctrl+o",
+        title: "Open /diff",
+        side: "right",
+        selection: "none",
+        onTrigger: () => {
+          ctx.ui.dialog.clear()
+          ctx.keymap.dispatch("diff.open")
+        },
+      },
+    ],
   })
 
   if (!selected) return
@@ -256,7 +250,7 @@ export async function openSettingsDialog(
 ): Promise<void> {
   const settingHandlers: Record<keyof GitStatusConfig, (current: GitStatusConfig) => Promise<SettingResult>> = {
     tuiPosition: async (current) => {
-      const picked = await ctx.ui.dialog.select({
+      const picked = await ctx.ui.dialog.select<GitStatusConfig["tuiPosition"]>({
         title: "Git status position",
         current: current.tuiPosition,
         options: [
@@ -266,10 +260,7 @@ export async function openSettingsDialog(
         ],
       })
       if (!picked) return null
-      return {
-        updates: { tuiPosition: picked as GitStatusConfig["tuiPosition"] },
-        summary: `Position set to ${picked}`,
-      }
+      return { updates: { tuiPosition: picked }, summary: `Position set to ${picked}` }
     },
     stats: async (current) => {
       const nextStats = !current.stats
@@ -279,7 +270,7 @@ export async function openSettingsDialog(
       }
     },
     enterAction: async (current) => {
-      const picked = await ctx.ui.dialog.select({
+      const picked = await ctx.ui.dialog.select<GitStatusConfig["enterAction"]>({
         title: "Git status enter action",
         current: current.enterAction,
         options: [
@@ -295,10 +286,7 @@ export async function openSettingsDialog(
         ],
       })
       if (!picked) return null
-      return {
-        updates: { enterAction: picked as GitStatusConfig["enterAction"] },
-        summary: `Enter action set to ${picked}`,
-      }
+      return { updates: { enterAction: picked }, summary: `Enter action set to ${picked}` }
     },
     customCommand: async (current) => {
       const entered = await ctx.ui.dialog.prompt({
