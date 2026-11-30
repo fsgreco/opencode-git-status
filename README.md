@@ -92,7 +92,7 @@ tmux display-popup -d {dir} -xC -yC -w95% -h90% -E "nvim {file} -c 'autocmd User
 
 Commands and keybinds:
 
-- `/git-status`, click on the badge or `<leader>d`are bound to `git-status.open`.
+- `/git-status`, click on the badge or `<leader>d` are bound to `git-status.open`.
 - `/git-status refresh` to force-refresh the badge.
 - `git-status.settings`: available in `Ctrl+P` command palette; writes to `~/.config/opencode/git-status.json` and updates live.
 
