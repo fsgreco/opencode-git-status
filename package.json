@@ -1,0 +1,17 @@
+{
+  "name": "opencode-git-status",
+  "version": "0.1.0",
+  "description": "Git worktree/branch status badge for OpenCode TUI sidebar",
+  "repository": "github:fsgreco/opencode-git-status",
+  "type": "module",
+  "exports": {
+    "./tui": "./plugin/tui.tsx"
+  },
+  "files": ["plugin", "opencode.json", "README.md"],
+  "peerDependencies": {
+    "@opencode/plugin": "latest",
+    "@opentui/core": ">=0.6.6",
+    "@opentui/solid": ">=0.6.6",
+    "solid-js": ">=1.9.0"
+  }
+}

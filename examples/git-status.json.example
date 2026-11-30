@@ -1,0 +1,6 @@
+{
+  "tuiPosition": "top",
+  "stats": true,
+  "enterAction": "copy",
+  "customCommand": null
+}
