@@ -1,13 +1,6 @@
 import { usePlugin } from "@opencode/plugin/tui"
 import { For, batch, createMemo, createSignal, onCleanup } from "solid-js"
-import {
-  type CustomCommand,
-  type EnterAction,
-  type GitStatusConfig,
-  type ResolvedGitStatusConfig,
-  type TuiPosition,
-  writeConfigFile,
-} from "./config.ts"
+import { type GitStatusConfig, writeConfigFile } from "./config.ts"
 import { type ChangedFile, copyToClipboard, fetchChangedFiles, fetchFileDiff, runCustomCommand } from "./git.ts"
 
 type PluginContext = ReturnType<typeof usePlugin>
@@ -22,13 +15,13 @@ function formatFileDescription(file: ChangedFile): string {
   return parts.join(" ")
 }
 
-function formatCustomCommand(cmd: CustomCommand | null): string {
+function formatCustomCommand(cmd: GitStatusConfig["customCommand"]): string {
   if (!cmd) return "not set"
   const raw = Array.isArray(cmd) ? cmd.join(" ") : cmd
   return raw.length > 48 ? `${raw.slice(0, 45)}...` : raw
 }
 
-function getEnterLabel(enterAction: EnterAction): string {
+function getEnterLabel(enterAction: GitStatusConfig["enterAction"]): string {
   if (enterAction === "diff") return "enter: view diff"
   if (enterAction === "command") return "enter: run command"
   return "enter: copy path"
@@ -43,7 +36,7 @@ async function copyFilePath(ctx: PluginContext, filePath: string): Promise<void>
   })
 }
 
-function triggerCustomCommand(ctx: PluginContext, cmd: CustomCommand | null, dir: string, file: ChangedFile): void {
+function triggerCustomCommand(ctx: PluginContext, cmd: GitStatusConfig["customCommand"], dir: string, file: ChangedFile): void {
   if (!cmd) {
     ctx.ui.toast.show({
       message: "No customCommand set (configure in Git status: settings)",
@@ -175,7 +168,7 @@ export async function openGitStatusDialog(
   ctx: PluginContext,
   dir: string,
   branch: string | null,
-  config: ResolvedGitStatusConfig,
+  config: GitStatusConfig,
 ): Promise<void> {
   const files = await fetchChangedFiles(dir)
   if (files.length === 0) {
@@ -275,8 +268,8 @@ export async function openGitStatusDialog(
 
 export async function openSettingsDialog(
   ctx: PluginContext,
-  getCurrent: () => ResolvedGitStatusConfig,
-  onUpdate: (next: ResolvedGitStatusConfig) => void,
+  getCurrent: () => GitStatusConfig,
+  onUpdate: (next: GitStatusConfig) => void,
 ): Promise<void> {
   let focused: string | undefined
 
@@ -326,7 +319,7 @@ export async function openSettingsDialog(
         ],
       })
       if (!picked) continue
-      updates = { tuiPosition: picked as TuiPosition }
+      updates = { tuiPosition: picked as GitStatusConfig["tuiPosition"] }
       summary = `Position set to ${picked}`
     } else if (choice === "stats") {
       const nextStats = !current.stats
@@ -349,7 +342,7 @@ export async function openSettingsDialog(
         ],
       })
       if (!picked) continue
-      updates = { enterAction: picked as EnterAction }
+      updates = { enterAction: picked as GitStatusConfig["enterAction"] }
       summary = `Enter action set to ${picked}`
     } else if (choice === "customCommand") {
       const entered = await ctx.ui.dialog.prompt({
@@ -376,7 +369,7 @@ export async function openSettingsDialog(
     }
 
     if (!updates) continue
-    const next: ResolvedGitStatusConfig = { ...current, ...updates }
+    const next: GitStatusConfig = { ...current, ...updates }
     try {
       writeConfigFile(updates)
     } catch {

@@ -1,5 +1,5 @@
 {
-  "tuiPosition": "top",
+  "tuiPosition": "middle",
   "stats": true,
   "enterAction": "copy",
   "customCommand": null

@@ -1,6 +1,6 @@
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
-import { type ResolvedGitStatusConfig, type TuiPosition, resolveConfig } from "./config.ts"
+import { type GitStatusConfig, resolveConfig } from "./config.ts"
 import { openGitStatusDialog, openSettingsDialog } from "./dialogs.tsx"
 import { DiffStats } from "./diff-stats.tsx"
 import {
@@ -35,7 +35,7 @@ function getStatusColor(state: GitState, theme: PluginTheme): string {
   return theme.text.muted
 }
 
-function slotPlacement(pos: TuiPosition) {
+function slotPlacement(pos: GitStatusConfig["tuiPosition"]) {
   if (pos === "top") return { prepend: "sidebar.content" as const }
   if (pos === "middle") return { append: "sidebar.content" as const }
   return { prepend: "sidebar.footer" as const }
@@ -48,12 +48,12 @@ function disposeSlot(slot: unknown): void {
   }
 }
 
-const POSITIONS: TuiPosition[] = ["top", "middle", "bottom"]
-const REFRESH_DEBOUNCE_MS = 350
+const POSITIONS: GitStatusConfig["tuiPosition"][] = ["top", "middle", "bottom"]
+const REFRESH_DEBOUNCE_MS = 750
 const REFRESH_EVENTS = [
   "filesystem.changed",
   "vcs.branch.updated",
-  "session.tool.success",
+  // "session.tool.success", // also fires on read-only tools; keep disabled unless needed
   "session.shell.ended",
   "session.idle",
 ] as const
@@ -164,7 +164,7 @@ function GitBadge(props: { showStats: boolean; refreshTick: number; onOpen: () =
 export default Plugin.define({
   id: "git-status.tui",
   setup(ctx) {
-    const [config, setConfig] = createSignal<ResolvedGitStatusConfig>(
+    const [config, setConfig] = createSignal<GitStatusConfig>(
       resolveConfig({ overrides: ctx.options as never }),
     )
     const [refreshTick, setRefreshTick] = createSignal(0)
@@ -212,7 +212,7 @@ export default Plugin.define({
       }),
     )
 
-    const updateConfig = (next: ResolvedGitStatusConfig) => {
+    const updateConfig = (next: GitStatusConfig) => {
       setConfig(next)
     }
 

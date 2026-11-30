@@ -2,25 +2,14 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-export type TuiPosition = "top" | "middle" | "bottom"
-export type EnterAction = "copy" | "diff" | "command"
-export type CustomCommand = string | string[]
-
 export interface GitStatusConfig {
-	tuiPosition?: TuiPosition
-	stats?: boolean
-	enterAction?: EnterAction
-	customCommand?: CustomCommand | null
-}
-
-export interface ResolvedGitStatusConfig {
-	tuiPosition: TuiPosition
+	tuiPosition: "top" | "middle" | "bottom"
 	stats: boolean
-	enterAction: EnterAction
-	customCommand: CustomCommand | null
+	enterAction: "copy" | "diff" | "command"
+	customCommand: string | string[] | null
 }
 
-export const DEFAULT_CONFIG: Readonly<ResolvedGitStatusConfig> = {
+export const DEFAULT_CONFIG: Readonly<GitStatusConfig> = {
 	tuiPosition: "middle",
 	stats: true,
 	enterAction: "copy",
@@ -37,19 +26,19 @@ function parseEnvBool(value: string | undefined): boolean | undefined {
 	return undefined
 }
 
-function parseEnterAction(value: unknown): EnterAction | undefined {
+function parseEnterAction(value: unknown): GitStatusConfig["enterAction"] | undefined {
 	if (value === "copy" || value === "diff" || value === "command") return value
 	return undefined
 }
 
-function parsePosition(value: unknown): TuiPosition | undefined {
+function parsePosition(value: unknown): GitStatusConfig["tuiPosition"] | undefined {
 	if (typeof value !== "string") return undefined
 	const pos = value === "queue" ? "middle" : value
 	if (pos === "top" || pos === "middle" || pos === "bottom") return pos
 	return undefined
 }
 
-function parseCustomCommand(value: unknown): CustomCommand | null | undefined {
+function parseCustomCommand(value: unknown): GitStatusConfig["customCommand"] | undefined {
 	if (value === null) return null
 	if (typeof value === "string") {
 		const trimmed = value.trim()
@@ -103,7 +92,7 @@ export function writeConfigFile(updates: Partial<GitStatusConfig>, options: { co
 
 export function resolveConfig(
 	options: { configPath?: string; env?: Record<string, string | undefined>; overrides?: Partial<GitStatusConfig> } = {},
-): ResolvedGitStatusConfig {
+): GitStatusConfig {
 	const env = options.env ?? process.env
 	const configPath = resolveConfigPath(options)
 	const fromFile = readConfigFile(configPath)
