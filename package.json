@@ -1,6 +1,6 @@
 {
   "name": "opencode-git-status",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Git status badge for OpenCode TUI sidebar. Give you interactive capabilities too. It works with common branches and worktrees.",
   "author": "Santiago Greco <fsgreco@fastmail.com> (https://github.com/fsgreco)",
   "license": "MIT",

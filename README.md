@@ -2,7 +2,7 @@
 
 Minimal TUI badge for OpenCode that shows your current Git context in the sidebar.
 
-- Shows `GIT` header with optional `+N -M ?U` diff stats right-aligned 
+- Shows `GIT` header with ahead/behind counts (`↑N ↓M` when non-zero) and optional `+N -M ?U` diff stats right-aligned
 
 
 - `◉ worktree: <name>` when inside a Git linked worktree  

@@ -13,6 +13,8 @@ export interface GitStatusData {
   added: number
   removed: number
   untracked: number
+  ahead: number
+  behind: number
 }
 
 export interface ChangedFile {
@@ -34,7 +36,7 @@ export interface WorktreeInfo {
   rootName: string
 }
 
-export const EMPTY_STATUS: GitStatusData = { state: "unknown", added: 0, removed: 0, untracked: 0 }
+export const EMPTY_STATUS: GitStatusData = { state: "unknown", added: 0, removed: 0, untracked: 0, ahead: 0, behind: 0 }
 
 const gitStatusCache = new Map<string, GitCacheEntry>()
 const worktreeCache = new Map<string, WorktreeInfo>()
@@ -128,17 +130,30 @@ export function invalidateGitStatusCache(dir?: string): void {
   else gitStatusCache.clear()
 }
 
+function parseAheadBehind(header: string): { ahead: number; behind: number } {
+  const bracket = header.match(/\[([^\]]+)\]$/)?.[1]
+  if (!bracket) return { ahead: 0, behind: 0 }
+  return {
+    ahead: Number(bracket.match(/ahead (\d+)/)?.[1] ?? 0),
+    behind: Number(bracket.match(/behind (\d+)/)?.[1] ?? 0),
+  }
+}
+
 export async function fetchGitStatus(dir: string, includeStats: boolean): Promise<GitStatusData> {
   const cached = getCachedGitStatus(dir, includeStats)
   if (cached) return cached
 
   let data: GitStatusData
   try {
-    const out = await runGit(dir, ["status", "--porcelain"])
-    if (!out) {
-      data = { state: "clean", added: 0, removed: 0, untracked: 0 }
+    const out = await runGit(dir, ["status", "--porcelain", "--branch"])
+    const allLines = out ? out.split("\n") : []
+    const hasHeader = allLines[0]?.startsWith("## ")
+    const { ahead, behind } = hasHeader ? parseAheadBehind(allLines[0]) : { ahead: 0, behind: 0 }
+    const lines = hasHeader ? allLines.slice(1) : allLines
+
+    if (lines.length === 0) {
+      data = { state: "clean", added: 0, removed: 0, untracked: 0, ahead, behind }
     } else {
-      const lines = out.split("\n")
       const hasStaged = lines.some((l) => l[0] !== " " && l[0] !== "?" && l[0] !== "!")
       const hasUnstaged = lines.some((l) => l[1] !== " " && l[1] !== "?" && l[1] !== "!")
       const untracked = lines.filter((l) => l.startsWith("??")).length
@@ -151,7 +166,7 @@ export async function fetchGitStatus(dir: string, includeStats: boolean): Promis
         added = stats.added
         removed = stats.removed
       }
-      data = { state, added, removed, untracked }
+      data = { state, added, removed, untracked, ahead, behind }
     }
   } catch {
     data = EMPTY_STATUS

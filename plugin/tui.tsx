@@ -124,9 +124,17 @@ function GitBadge(props: { showStats: boolean; refreshTick: number; onOpen: () =
       {(info) => (
         <box flexDirection="column" onMouseUp={() => props.onOpen()}>
           <box flexDirection="row" justifyContent="space-between" gap={1}>
-            <text fg={ctx.theme.text.base}>
-              <b>GIT</b>
-            </text>
+            <box flexDirection="row" gap={1}>
+              <text fg={ctx.theme.text.base}>
+                <b>GIT</b>
+              </text>
+              <Show when={status().ahead > 0}>
+                <text fg={ctx.theme.text.feedback.info.base}>↑{status().ahead}</text>
+              </Show>
+              <Show when={status().behind > 0}>
+                <text fg={ctx.theme.text.feedback.warning.base}>↓{status().behind}</text>
+              </Show>
+            </box>
             <Show when={props.showStats}>
               <DiffStats added={status().added} removed={status().removed} untracked={status().untracked} />
             </Show>
