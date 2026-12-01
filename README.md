@@ -50,7 +50,7 @@ opencode plugin add github:fsgreco/opencode-git-status
 Pin a release tag if you prefer not to track `main`:
 
 ```sh
-opencode plugin add github:fsgreco/opencode-git-status#v0.1.0
+opencode plugin add github:fsgreco/opencode-git-status#v0.1.3
 ```
 
 No server part, TUI only, loads via `package.json` `exports["./tui"]`.
