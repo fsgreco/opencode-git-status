@@ -16,7 +16,7 @@ export interface GitStatusConfig {
 export const DEFAULT_CONFIG: Readonly<GitStatusConfig> = {
 	tuiPosition: "middle",
 	stats: true,
-	enterAction: "copy",
+	enterAction: "diff",
 	customCommand: null,
 	reopenList: true,
 }

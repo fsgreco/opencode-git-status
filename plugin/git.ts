@@ -219,20 +219,42 @@ export async function fetchChangedFiles(dir: string): Promise<ChangedFile[]> {
   }
 }
 
-export async function fetchFileDiff(dir: string, file: ChangedFile): Promise<string> {
+export type FileDiffResult = { patch: string } | { notice: string }
+
+const UNTRACKED_PREVIEW_LINES = 300
+
+/**
+ * DiffRenderable only parses real unified diffs, so untracked files get a
+ * synthetic "new file" patch instead of bare `+` lines.
+ */
+function buildUntrackedPatch(filePath: string, content: string): string {
+  const missingNewline = !content.endsWith("\n")
+  const lines = (missingNewline ? content.split("\n") : content.split("\n").slice(0, -1)).slice(
+    0,
+    UNTRACKED_PREVIEW_LINES,
+  )
+  const body = lines.map((l) => `+${l}`)
+  if (missingNewline && body.length > 0) body.push("\\ No newline at end of file")
+  return [
+    `diff --git a/${filePath} b/${filePath}`,
+    "new file mode 100644",
+    "--- /dev/null",
+    `+++ b/${filePath}`,
+    `@@ -0,0 +1,${lines.length} @@`,
+    ...body,
+  ].join("\n")
+}
+
+export async function fetchFileDiff(dir: string, file: ChangedFile): Promise<FileDiffResult> {
   if (file.category === "Untracked") {
     try {
       const fullPath = path.join(dir, file.path)
       const stat = fs.statSync(fullPath)
-      if (stat.size > 64 * 1024) return `Untracked file (${Math.round(stat.size / 1024)} KB, preview skipped)`
+      if (stat.size > 64 * 1024) return { notice: `Untracked file (${Math.round(stat.size / 1024)} KB, preview skipped)` }
       const content = fs.readFileSync(fullPath, "utf8")
-      return content
-        .split("\n")
-        .slice(0, 300)
-        .map((l) => `+${l}`)
-        .join("\n")
+      return { patch: buildUntrackedPatch(file.path, content) }
     } catch {
-      return "Unable to read untracked file"
+      return { notice: "Unable to read untracked file" }
     }
   }
 
@@ -242,9 +264,9 @@ export async function fetchFileDiff(dir: string, file: ChangedFile): Promise<str
         ? ["-c", "core.quotepath=false", "diff", "--cached", "--", file.path]
         : ["-c", "core.quotepath=false", "diff", "--", file.path]
     const out = await runGit(dir, args)
-    return out || "No textual diff (binary or empty change)"
+    return out ? { patch: out } : { notice: "No textual diff (binary or empty change)" }
   } catch {
-    return "Unable to load diff"
+    return { notice: "Unable to load diff" }
   }
 }
 

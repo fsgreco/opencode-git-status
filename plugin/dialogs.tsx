@@ -1,11 +1,54 @@
 import { usePlugin } from "@opencode/plugin/tui"
-import { For, batch, createMemo, createSignal, onCleanup } from "solid-js"
+import type { ScrollBoxRenderable, SyntaxStyle } from "@opentui/core"
+import { useTerminalDimensions } from "@opentui/solid"
+import { Show, batch, createMemo, createSignal, onCleanup } from "solid-js"
 import { type GitStatusConfig, writeConfigFile } from "./config.ts"
-import { type ChangedFile, copyToClipboard, fetchChangedFiles, fetchFileDiff, runCustomCommand } from "./git.ts"
+import { type ChangedFile, type FileDiffResult, copyToClipboard, fetchChangedFiles, fetchFileDiff, runCustomCommand } from "./git.ts"
 
 type PluginContext = ReturnType<typeof usePlugin>
 
-const DIFF_PAGE_LINES = 24
+const FILETYPES: Record<string, string> = {
+  bash: "bash",
+  c: "c",
+  cc: "cpp",
+  cjs: "javascript",
+  cpp: "cpp",
+  cs: "csharp",
+  css: "css",
+  go: "go",
+  h: "c",
+  hpp: "cpp",
+  html: "html",
+  java: "java",
+  js: "javascript",
+  json: "json",
+  jsx: "javascriptreact",
+  kt: "kotlin",
+  lua: "lua",
+  mjs: "javascript",
+  md: "markdown",
+  py: "python",
+  rb: "ruby",
+  rs: "rust",
+  sh: "bash",
+  sql: "sql",
+  swift: "swift",
+  toml: "toml",
+  ts: "typescript",
+  tsx: "typescriptreact",
+  yaml: "yaml",
+  yml: "yaml",
+  zsh: "bash",
+}
+
+function filetypeOf(filePath: string): string | undefined {
+  const lower = filePath.toLowerCase()
+  const base = lower.slice(lower.lastIndexOf("/") + 1)
+  if (base === "dockerfile") return "dockerfile"
+  if (base === "makefile") return "make"
+  const dot = base.lastIndexOf(".")
+  return dot > 0 ? FILETYPES[base.slice(dot + 1)] : undefined
+}
 
 function formatFileDescription(file: ChangedFile): string {
   if (file.category === "Untracked") return "new"
@@ -61,80 +104,93 @@ function triggerCustomCommand(ctx: PluginContext, cmd: GitStatusConfig["customCo
   })
 }
 
-function getDiffLineColor(line: string, theme: PluginContext["theme"]) {
-  if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ")) {
-    return theme.text.muted
-  }
-  if (line.startsWith("@@")) return theme.diff.text.hunkHeader
-  if (line.startsWith("+")) return theme.diff.text.added
-  if (line.startsWith("-")) return theme.diff.text.removed
-  return theme.diff.text.context
-}
-
 function FileDiffModal(props: { dir: string; file: ChangedFile }) {
   const ctx = usePlugin()
-  const [diffText, setDiffText] = createSignal<string | null>(null)
-  const [offset, setOffset] = createSignal(0)
+  const dimensions = useTerminalDimensions()
+  const [diffResult, setDiffResult] = createSignal<FileDiffResult | null>(null)
+  const [syntaxStyle, setSyntaxStyle] = createSignal<SyntaxStyle | undefined>(undefined)
 
   let cancelled = false
   onCleanup(() => {
     cancelled = true
   })
-  void fetchFileDiff(props.dir, props.file).then((text) => {
-    if (!cancelled) setDiffText(text)
+  void fetchFileDiff(props.dir, props.file).then((result) => {
+    if (!cancelled) setDiffResult(result)
+  })
+  // Host-internal useThemes().currentSyntax is not exported to plugins, so build
+  // the SyntaxStyle from the resolved theme. Falls back to DiffRenderable's own
+  // style when the import fails. The cast bridges the version skew between the
+  // theme package's pinned @opentui/core and the top-level one; the host bundles
+  // a single unified copy.
+  void import("@opencode/theme/tui")
+    .then(({ generateSyntax }) => {
+      if (!cancelled)
+        setSyntaxStyle(generateSyntax(ctx.theme as never, ctx.renderer.nativeScene as never) as unknown as SyntaxStyle)
+    })
+    .catch(() => {})
+
+  const patch = createMemo(() => {
+    const result = diffResult()
+    return result && "patch" in result ? result.patch : null
+  })
+  const notice = createMemo(() => {
+    const result = diffResult()
+    return result && "notice" in result ? result.notice : null
   })
 
-  const lines = createMemo(() => {
-    const text = diffText()
-    return text === null ? ["Loading diff..."] : text.split("\n")
-  })
-
-  const maxOffset = createMemo(() => Math.max(0, lines().length - DIFF_PAGE_LINES))
-  const visibleLines = createMemo(() => lines().slice(offset(), offset() + DIFF_PAGE_LINES))
-  const rangeLabel = createMemo(() => {
-    const total = lines().length
-    const start = Math.min(offset() + 1, total)
-    const end = Math.min(offset() + DIFF_PAGE_LINES, total)
-    return `${start}-${end}/${total}`
-  })
-
-  const scrollBy = (delta: number) => {
-    setOffset((prev) => Math.max(0, Math.min(maxOffset(), prev + delta)))
-  }
+  let scroll: ScrollBoxRenderable | undefined
+  const scrollHeight = () => Math.max(3, Math.floor(dimensions().height * 0.7) - 6)
 
   ctx.keymap.layer(() => ({
     mode: "global",
     priority: 50,
     commands: [
-      { id: "git-status.diff.down", title: "Scroll diff down", bind: "j,down", run: () => scrollBy(1) },
-      { id: "git-status.diff.up", title: "Scroll diff up", bind: "k,up", run: () => scrollBy(-1) },
-      { id: "git-status.diff.pagedown", title: "Page diff down", bind: "pagedown,ctrl+d", run: () => scrollBy(12) },
-      { id: "git-status.diff.pageup", title: "Page diff up", bind: "pageup,ctrl+u", run: () => scrollBy(-12) },
+      { id: "git-status.diff.down", title: "Scroll diff down", bind: "j,down", run: () => scroll?.scrollBy(1) },
+      { id: "git-status.diff.up", title: "Scroll diff up", bind: "k,up", run: () => scroll?.scrollBy(-1) },
+      { id: "git-status.diff.pagedown", title: "Page diff down", bind: "pagedown,ctrl+d", run: () => scroll?.scrollBy(scrollHeight()) },
+      { id: "git-status.diff.pageup", title: "Page diff up", bind: "pageup,ctrl+u", run: () => scroll?.scrollBy(-scrollHeight()) },
       { id: "git-status.diff.copy", title: "Copy file path", bind: "y", run: () => void copyFilePath(ctx, props.file.path) },
       { id: "git-status.diff.close", title: "Close diff", bind: "q", run: () => ctx.ui.dialog.clear() },
     ],
   }))
 
+  const theme = ctx.theme
   return (
     <box flexDirection="column" gap={1} paddingLeft={3} paddingRight={3} paddingTop={1} paddingBottom={1}>
       <box flexDirection="row" justifyContent="space-between" gap={1}>
-        <text fg={ctx.theme.text.base} truncate>
+        <text fg={theme.text.base} truncate>
           <b>{props.file.path}</b>
         </text>
-        <text fg={ctx.theme.text.muted}>
-          {props.file.category} {rangeLabel()}
-        </text>
+        <text fg={theme.text.muted}>{props.file.category}</text>
       </box>
-      <box flexDirection="column">
-        <For each={visibleLines()}>
-          {(line) => (
-            <text fg={getDiffLineColor(line, ctx.theme)} truncate>
-              {line || " "}
-            </text>
-          )}
-        </For>
-      </box>
-      <text fg={ctx.theme.text.muted}>j/k scroll | y copy path | q/esc close</text>
+      <Show
+        when={patch()}
+        fallback={<text fg={theme.text.muted}>{notice() ?? "Loading diff..."}</text>}
+      >
+        {(diffText) => (
+          <scrollbox height={scrollHeight()} ref={(value: ScrollBoxRenderable) => (scroll = value)}>
+            <diff
+              diff={diffText()}
+              view="unified"
+              filetype={filetypeOf(props.file.path)}
+              syntaxStyle={syntaxStyle()}
+              showLineNumbers
+              wrapMode="char"
+              fg={theme.text.base}
+              addedBg={theme.diff.background.added}
+              removedBg={theme.diff.background.removed}
+              contextBg={theme.diff.background.context}
+              addedSignColor={theme.diff.highlight.added}
+              removedSignColor={theme.diff.highlight.removed}
+              lineNumberFg={theme.diff.lineNumber.text}
+              lineNumberBg={theme.diff.background.context}
+              addedLineNumberBg={theme.diff.lineNumber.background.added}
+              removedLineNumberBg={theme.diff.lineNumber.background.removed}
+            />
+          </scrollbox>
+        )}
+      </Show>
+      <text fg={theme.text.muted}>j/k scroll | y copy path | q/esc close</text>
     </box>
   )
 }
@@ -235,16 +291,20 @@ export async function openGitStatusDialog(
               },
             ]
           : []),
-        {
-          bind: "ctrl+o",
-          title: "Open /diff",
-          side: "right",
-          selection: "none",
-          onTrigger: () => {
-            ctx.ui.dialog.clear()
-            ctx.keymap.dispatch("diff.open")
-          },
-        },
+        // Disabled: "Open /diff" dispatched the host-wide diff viewer, which owns its
+        // own panel, has no close signal, and never reopens the picker. The left
+        // "View diff" (ctrl+d / enter) opens the per-file modal instead. The host's
+        // own /diff command still works.
+        // {
+        //   bind: "ctrl+o",
+        //   title: "Open /diff",
+        //   side: "right",
+        //   selection: "none",
+        //   onTrigger: () => {
+        //     ctx.ui.dialog.clear()
+        //     ctx.keymap.dispatch("diff.open")
+        //   },
+        // },
       ],
     })
 

@@ -1,7 +1,7 @@
 {
   "tuiPosition": "middle",
   "stats": true,
-  "enterAction": "copy",
+  "enterAction": "diff",
   "customCommand": null,
   "reopenList": true
 }

@@ -55,6 +55,14 @@ opencode plugin add github:fsgreco/opencode-git-status#v0.1.0
 
 No server part, TUI only, loads via `package.json` `exports["./tui"]`.
 
+## Commands and keybinds:
+
+- `/git-status`, click on the badge or `<leader>d` are bound to `git-status.open`.
+- `/git-status refresh` to force-refresh the badge.
+- Open command palette (`Ctrl+P`) and search for `git-status` commands interactively. 
+	You can change settings there, they will be written to `~/.config/opencode/git-status.json` and updates live.
+
+
 ## Configure (optional)
 
 Works out of the box with defaults; no config file is required.  
@@ -65,45 +73,45 @@ Run `Git status: settings` from `Ctrl+P` to configure live (it creates `~/.confi
 {
   "tuiPosition": "middle",
   "stats": true,
-  "enterAction": "copy",
+  "enterAction": "diff",
   "customCommand": null,
   "reopenList": true
 }
 ```
 
-`tuiPosition` - [options: `top`,`bottom`,`middle/queue`]
+- `tuiPosition` - [options: `top`,`bottom`,`middle/queue`]
+Set where do you want the badge on the right sidebar.
 
-- `top` prepend `sidebar.content` after title, `middle`/`queue` append `sidebar.content`, `bottom` prepend `sidebar.footer` before path.
+- `stats` - [`boolean`]
+Defaults to `true`: shows `+N -M` tracked line diff stats and `?U` untracked file count.
 
-`stats` - [`boolean`]
+- `enterAction` - [options: `copy`, `diff`, `command`]
+This is the action triggered on pressing Enter in the changed-files picker. 
+`diff` is default: Enter opens the single-file diff modal.  
 
-- (default `true`): show `+N -M` tracked line diff stats (`git diff --numstat HEAD`) and `?U` untracked file count right-aligned on the `GIT` title row.
+	The picker title shows the active Enter action, and footer actions expose the remaining options: `ctrl+y` copy path, `ctrl+e` run command when configured, `ctrl+d` view diff when Enter does something else.
 
-`enterAction` - [options: `copy`, `diff`, `command`]
+	After an action the picker reopens on the same file selected (the list is re-read). Press `esc` on the picker itself to exit. Set `reopenList` to `false` if you prefer a one-shot behavior (the picker after any action).
 
-- This is the action triggered on pressing Enter in the changed-files picker. `copy` is default. The picker title shows the active Enter action, and footer actions expose the remaining options (`ctrl+y` copy path, `ctrl+d` view diff, `ctrl+e` run command when configured, `ctrl+o` open `/diff`).
-- After a diff, copy, or custom command the picker reopens on the same file (the list is re-read). Press `esc`/`q` on the picker itself to exit. Set `reopenList` to `false` for the old one-shot behavior.
+- `reopenList` - [`boolean`]
 
-`reopenList` - [`boolean`]
+	Defaults to `true`: keep the changed-files picker open after the Enter action (`copy`, `diff`, or `command`) so you return to the list. When `false`, the picker closes after the action.
 
-- (default `true`): keep the changed-files picker open after the Enter action (`copy`, `diff`, or `command`) so you return to the list. When `false`, the picker closes after the action.
-- `ctrl+o` (`/diff`) does not return to the picker: the host diff viewer owns its own panel and exposes no close signal.
+	From v0.1.2:
+	The picker no longer offers `ctrl+o` (`/diff`): the host-wide diff viewer owns its own panel and never returned to the picker. Use the per-file diff modal (`ctrl+d` or enter) instead; the host's own `/diff` command is unaffected.
 
-`customCommand` - [options: `null`, string template, or `string[]`]
+- `customCommand` - [options: `null`, string template, or `string[]`]
 
-- (default `null`): string template or `string[]` argv spawned detached when `enterAction` is `command` or via `ctrl+e`.
-- Placeholders: `{file}` (relative path), `{abs}` (absolute path), `{dir}` (repo dir), `{staged}` (`--cached` for staged entries, empty otherwise). Also exported as `OPENCODE_GIT_FILE`, `OPENCODE_GIT_ABS`, `OPENCODE_GIT_DIR`, `OPENCODE_GIT_STAGED`.
-- Example: if you use `tmux` and want a floating popup with your preferred diff viewer (e.g. Neovim with `codediff.nvim`), set `customCommand` to:
+	Default `null`: you can set custom command and have argv access.
+	Placeholders: `{file}` (relative path), `{abs}` (absolute path), `{dir}` (repo dir), `{staged}` (`--cached` for staged entries, empty otherwise). Also exported as `OPENCODE_GIT_FILE`, `OPENCODE_GIT_ABS`, `OPENCODE_GIT_DIR`, `OPENCODE_GIT_STAGED`.
 
-```sh
-tmux display-popup -d {dir} -xC -yC -w95% -h90% -E "nvim {file} -c 'autocmd User CodeDiffClose qa' -c 'CodeDiff file HEAD'"
-```
+	E.g.: if you use `tmux` and want a floating popup with your preferred diff viewer (e.g. Neovim with `codediff.nvim`), set `customCommand` to:
 
-Commands and keybinds:
+	```sh
+	tmux display-popup -d {dir} -xC -yC -w95% -h90% -E "nvim {file} -c 'autocmd User CodeDiffClose qa' -c 'CodeDiff file HEAD'"
+	```
+	now you can run that on any file selected either by using `ctrl+e` on the picker, or by setting `enterAction: command` (and so pressing Enter on the picker will launch your custom command).
 
-- `/git-status`, click on the badge or `<leader>d` are bound to `git-status.open`.
-- `/git-status refresh` to force-refresh the badge.
-- `git-status.settings`: available in `Ctrl+P` command palette; writes to `~/.config/opencode/git-status.json` and updates live.
 
 Env overrides: `OPENCODE_GIT_STATUS_CONFIG`, `OPENCODE_GIT_STATUS_POSITION`, `OPENCODE_GIT_STATUS_STATS`, `OPENCODE_GIT_STATUS_ENTER_ACTION`, `OPENCODE_GIT_STATUS_COMMAND`, `OPENCODE_GIT_STATUS_REOPEN_LIST`.
 

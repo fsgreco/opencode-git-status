@@ -1,6 +1,6 @@
 {
   "name": "opencode-git-status",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Git status badge for OpenCode TUI sidebar. Give you interactive capabilities too. It works with common branches and worktrees.",
   "author": "Santiago Greco <fsgreco@fastmail.com> (https://github.com/fsgreco)",
   "license": "MIT",
@@ -18,15 +18,16 @@
   },
   "peerDependencies": {
     "@opencode/plugin": "latest",
-    "@opentui/core": ">=0.9.0",
-    "@opentui/solid": ">=0.9.0",
+    "@opencode/theme": ">=2.4.3",
+    "@opentui/core": ">=0.9.12",
+    "@opentui/solid": ">=0.9.12",
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {
     "@opencode/plugin": "^2.4.3",
     "@opencode/theme": "^2.4.3",
-    "@opentui/core": "^0.9.10",
-    "@opentui/solid": "^0.9.10",
+    "@opentui/core": "^0.9.12",
+    "@opentui/solid": "^0.9.12",
     "@types/node": "^24.0.0",
     "solid-js": "^1.9.20",
     "typescript": "^5.9.3"
