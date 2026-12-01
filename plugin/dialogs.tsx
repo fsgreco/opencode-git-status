@@ -139,10 +139,12 @@ function FileDiffModal(props: { dir: string; file: ChangedFile }) {
   )
 }
 
-export function openFileDiffDialog(ctx: PluginContext, dir: string, file: ChangedFile): void {
-  batch(() => {
-    ctx.ui.dialog.show(() => <FileDiffModal dir={dir} file={file} />)
-    ctx.ui.dialog.set({ size: "large", centered: true })
+export function openFileDiffDialog(ctx: PluginContext, dir: string, file: ChangedFile): Promise<void> {
+  return new Promise((resolve) => {
+    batch(() => {
+      ctx.ui.dialog.show(() => <FileDiffModal dir={dir} file={file} />, () => resolve())
+      ctx.ui.dialog.set({ size: "large", centered: true })
+    })
   })
 }
 
@@ -152,93 +154,112 @@ export async function openGitStatusDialog(
   branch: string | null,
   config: GitStatusConfig,
 ): Promise<void> {
-  const files = await fetchChangedFiles(dir)
-  if (files.length === 0) {
-    ctx.ui.toast.show({ message: "Working tree clean", variant: "success", duration: 2000 })
-    return
-  }
-
-  const byKey = new Map<string, ChangedFile>()
-  const options = files.map((file) => {
-    const value = `${file.category}:${file.path}`
-    byKey.set(value, file)
-    return {
-      title: file.path,
-      value,
-      category: file.category,
-      description: formatFileDescription(file),
-    }
-  })
-
   const { enterAction, customCommand } = config
   const enterLabel = ENTER_LABELS[enterAction]
   const title = branch ? `Git status (${branch}) [${enterLabel}]` : `Git status [${enterLabel}]`
 
-  const selected = await ctx.ui.dialog.select({
-    title,
-    options,
-    actions: [
-      ...(enterAction !== "copy"
-        ? [
-            {
-              bind: "ctrl+y",
-              title: "Copy path",
-              onTrigger: (value: string) => {
-                const file = byKey.get(value)
-                if (file) void copyFilePath(ctx, file.path)
-              },
-            },
-          ]
-        : []),
-      ...(enterAction !== "diff"
-        ? [
-            {
-              bind: "ctrl+d",
-              title: "View diff",
-              onTrigger: (value: string) => {
-                const file = byKey.get(value)
-                if (file) openFileDiffDialog(ctx, dir, file)
-              },
-            },
-          ]
-        : []),
-      ...(customCommand && enterAction !== "command"
-        ? [
-            {
-              bind: "ctrl+e",
-              title: "Run command",
-              onTrigger: (value: string) => {
-                const file = byKey.get(value)
-                if (!file) return
-                ctx.ui.dialog.clear()
-                triggerCustomCommand(ctx, customCommand, dir, file)
-              },
-            },
-          ]
-        : []),
-      {
-        bind: "ctrl+o",
-        title: "Open /diff",
-        side: "right",
-        selection: "none",
-        onTrigger: () => {
-          ctx.ui.dialog.clear()
-          ctx.keymap.dispatch("diff.open")
-        },
-      },
-    ],
-  })
-
-  if (!selected) return
-  const file = byKey.get(selected)
-  if (!file) return
-
-  const enterHandlers: Record<GitStatusConfig["enterAction"], () => void | Promise<void>> = {
-    copy: () => copyFilePath(ctx, file.path),
-    diff: () => openFileDiffDialog(ctx, dir, file),
-    command: () => triggerCustomCommand(ctx, customCommand, dir, file),
+  const enterHandlers: Record<GitStatusConfig["enterAction"], (file: ChangedFile) => void | Promise<void>> = {
+    copy: (file) => copyFilePath(ctx, file.path),
+    diff: (file) => openFileDiffDialog(ctx, dir, file),
+    command: (file) => triggerCustomCommand(ctx, customCommand, dir, file),
   }
-  await enterHandlers[enterAction]()
+
+  // Keeps the list open across nested actions; only esc on the list itself exits.
+  let focused: string | undefined
+  let pending: (() => void | Promise<void>) | undefined
+
+  while (true) {
+    const files = await fetchChangedFiles(dir)
+    if (files.length === 0) {
+      ctx.ui.toast.show({ message: "Working tree clean", variant: "success", duration: 2000 })
+      return
+    }
+
+    const byKey = new Map<string, ChangedFile>()
+    const options = files.map((file) => {
+      const value = `${file.category}:${file.path}`
+      byKey.set(value, file)
+      return {
+        title: file.path,
+        value,
+        category: file.category,
+        description: formatFileDescription(file),
+      }
+    })
+
+    pending = undefined
+    const selected = await ctx.ui.dialog.select({
+      title,
+      current: focused,
+      options,
+      actions: [
+        ...(enterAction !== "copy"
+          ? [
+              {
+                bind: "ctrl+y",
+                title: "Copy path",
+                onTrigger: (value: string) => {
+                  const file = byKey.get(value)
+                  if (file) void copyFilePath(ctx, file.path)
+                },
+              },
+            ]
+          : []),
+        ...(enterAction !== "diff"
+          ? [
+              {
+                bind: "ctrl+d",
+                title: "View diff",
+                onTrigger: (value: string) => {
+                  const file = byKey.get(value)
+                  if (!file) return
+                  focused = value
+                  pending = () => openFileDiffDialog(ctx, dir, file)
+                  ctx.ui.dialog.clear()
+                },
+              },
+            ]
+          : []),
+        ...(customCommand && enterAction !== "command"
+          ? [
+              {
+                bind: "ctrl+e",
+                title: "Run command",
+                onTrigger: (value: string) => {
+                  const file = byKey.get(value)
+                  if (!file) return
+                  focused = value
+                  pending = () => triggerCustomCommand(ctx, customCommand, dir, file)
+                  ctx.ui.dialog.clear()
+                },
+              },
+            ]
+          : []),
+        {
+          bind: "ctrl+o",
+          title: "Open /diff",
+          side: "right",
+          selection: "none",
+          onTrigger: () => {
+            ctx.ui.dialog.clear()
+            ctx.keymap.dispatch("diff.open")
+          },
+        },
+      ],
+    })
+
+    if (selected) {
+      const file = byKey.get(selected)
+      if (!file) return
+      focused = selected
+      pending = () => enterHandlers[enterAction](file)
+    }
+
+    const action = pending
+    if (!action) return
+    await action()
+    if (!config.reopenList) return
+  }
 }
 
 type SettingResult = { updates: Partial<GitStatusConfig>; summary: string } | null
@@ -267,6 +288,13 @@ export async function openSettingsDialog(
       return {
         updates: { stats: nextStats },
         summary: `Diff stats ${nextStats ? "enabled" : "disabled"}`,
+      }
+    },
+    reopenList: async (current) => {
+      const nextReopen = !current.reopenList
+      return {
+        updates: { reopenList: nextReopen },
+        summary: `List reopen ${nextReopen ? "enabled" : "disabled"}`,
       }
     },
     enterAction: async (current) => {
@@ -329,6 +357,13 @@ export async function openSettingsDialog(
           title: "Diff stats",
           value: "stats",
           description: current.stats ? "[x] enabled" : "[ ] disabled",
+        },
+        {
+          title: "Reopen list",
+          value: "reopenList",
+          description: current.reopenList
+            ? "[x] enabled (return after each action)"
+            : "[ ] disabled (exit after each action)",
         },
         {
           title: "Enter action",

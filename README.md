@@ -66,7 +66,8 @@ Run `Git status: settings` from `Ctrl+P` to configure live (it creates `~/.confi
   "tuiPosition": "middle",
   "stats": true,
   "enterAction": "copy",
-  "customCommand": null
+  "customCommand": null,
+  "reopenList": true
 }
 ```
 
@@ -81,6 +82,12 @@ Run `Git status: settings` from `Ctrl+P` to configure live (it creates `~/.confi
 `enterAction` - [options: `copy`, `diff`, `command`]
 
 - This is the action triggered on pressing Enter in the changed-files picker. `copy` is default. The picker title shows the active Enter action, and footer actions expose the remaining options (`ctrl+y` copy path, `ctrl+d` view diff, `ctrl+e` run command when configured, `ctrl+o` open `/diff`).
+- After a diff, copy, or custom command the picker reopens on the same file (the list is re-read). Press `esc`/`q` on the picker itself to exit. Set `reopenList` to `false` for the old one-shot behavior.
+
+`reopenList` - [`boolean`]
+
+- (default `true`): keep the changed-files picker open after the Enter action (`copy`, `diff`, or `command`) so you return to the list. When `false`, the picker closes after the action.
+- `ctrl+o` (`/diff`) does not return to the picker: the host diff viewer owns its own panel and exposes no close signal.
 
 `customCommand` - [options: `null`, string template, or `string[]`]
 
@@ -98,7 +105,7 @@ Commands and keybinds:
 - `/git-status refresh` to force-refresh the badge.
 - `git-status.settings`: available in `Ctrl+P` command palette; writes to `~/.config/opencode/git-status.json` and updates live.
 
-Env overrides: `OPENCODE_GIT_STATUS_CONFIG`, `OPENCODE_GIT_STATUS_POSITION`, `OPENCODE_GIT_STATUS_STATS`, `OPENCODE_GIT_STATUS_ENTER_ACTION`, `OPENCODE_GIT_STATUS_COMMAND`.
+Env overrides: `OPENCODE_GIT_STATUS_CONFIG`, `OPENCODE_GIT_STATUS_POSITION`, `OPENCODE_GIT_STATUS_STATS`, `OPENCODE_GIT_STATUS_ENTER_ACTION`, `OPENCODE_GIT_STATUS_COMMAND`, `OPENCODE_GIT_STATUS_REOPEN_LIST`.
 
 ## How it works
 

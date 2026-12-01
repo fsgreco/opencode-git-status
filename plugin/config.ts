@@ -10,6 +10,7 @@ export interface GitStatusConfig {
 	stats: boolean
 	enterAction: (typeof ENTER_ACTIONS)[number]
 	customCommand: string | string[] | null
+	reopenList: boolean
 }
 
 export const DEFAULT_CONFIG: Readonly<GitStatusConfig> = {
@@ -17,6 +18,7 @@ export const DEFAULT_CONFIG: Readonly<GitStatusConfig> = {
 	stats: true,
 	enterAction: "copy",
 	customCommand: null,
+	reopenList: true,
 }
 
 export const DEFAULT_CONFIG_PATH = path.join(os.homedir(), ".config", "opencode", "git-status.json")
@@ -73,6 +75,7 @@ function readConfigFile(filePath: string): Partial<GitStatusConfig> {
 		if (enterAction) result.enterAction = enterAction
 		const customCommand = parseCustomCommand(parsed.customCommand)
 		if (customCommand !== undefined) result.customCommand = customCommand
+		if (typeof parsed.reopenList === "boolean") result.reopenList = parsed.reopenList
 		return result
 	} catch {
 		return {}
@@ -116,6 +119,13 @@ export function resolveConfig(
 				? fromFile.stats
 				: (parseEnvBool(env.OPENCODE_GIT_STATUS_STATS) ?? DEFAULT_CONFIG.stats)
 
+	const reopenList =
+		typeof overrides.reopenList === "boolean"
+			? overrides.reopenList
+			: typeof fromFile.reopenList === "boolean"
+				? fromFile.reopenList
+				: (parseEnvBool(env.OPENCODE_GIT_STATUS_REOPEN_LIST) ?? DEFAULT_CONFIG.reopenList)
+
 	const enterAction =
 		parseEnterAction(overrides.enterAction) ??
 		fromFile.enterAction ??
@@ -133,5 +143,5 @@ export function resolveConfig(
 					? envCmd
 					: DEFAULT_CONFIG.customCommand
 
-	return { tuiPosition: pos, stats, enterAction, customCommand }
+	return { tuiPosition: pos, stats, enterAction, customCommand, reopenList }
 }

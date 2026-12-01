@@ -2,5 +2,6 @@
   "tuiPosition": "middle",
   "stats": true,
   "enterAction": "copy",
-  "customCommand": null
+  "customCommand": null,
+  "reopenList": true
 }

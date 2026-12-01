@@ -38,7 +38,7 @@ const REFRESH_DEBOUNCE_MS = 750
 const REFRESH_EVENTS = [
   "filesystem.changed",
   "vcs.branch.updated",
-  // "session.tool.success", // also fires on read-only tools; keep disabled unless needed
+  "session.tool.success",
   "session.shell.ended",
   "session.idle",
 ] as const
